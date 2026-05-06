@@ -85,7 +85,7 @@ func affScalarMult(P affPt, k, a, prime *big.Int) affPt {
 type checkCurveParams struct {
 	name           string
 	size           int
-	p, a, gx, gy  []byte
+	p, a, gx, gy   []byte
 	n              []byte
 	scalarBaseMult func(k []byte) ([]byte, error)
 }
