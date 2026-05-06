@@ -65,7 +65,10 @@ ECDH returns the X coordinate of `[d]P` (SEC1 §3.3.1). Public keys are
 validated on construction (on-curve, non-infinity). Brainpool r-curves
 have cofactor 1, so no subgroup checks are required.
 
-Pure Go, no cgo. Only dependency is `golang.org/x/crypto`.
+Pure Go, no cgo. The curve layer's only direct dependency is
+`golang.org/x/crypto`. The [`x509`](x509/) subpackage additionally
+pulls in `golang.org/x/net` (for name-constraint URI parsing),
+matching what stdlib `crypto/x509` itself depends on.
 
 The public API is safe for concurrent use.
 
@@ -101,10 +104,13 @@ import x509 "github.com/fabianmathias/gobrainpool/x509"
 
 ## Scope
 
-This package provides the curve layer: ECDSA, ECDH, point and scalar
-arithmetic, and SEC1 / fixed-width encodings for raw key exchange.
+The root package provides the curve layer: ECDSA, ECDH, point and
+scalar arithmetic, and SEC1 / fixed-width encodings for raw key
+exchange. The [`x509`](x509/) subpackage extends this to X.509
+certificate parsing, validation and PKCS#8 / PKCS#1 / SEC1 key
+encodings via a minimal fork of Go's `crypto/x509`.
 
-Higher-level key containers and protocol framing are out of scope.
+Protocol framing (TLS, JWS/JWE, CMS, …) is out of scope.
 
 ## Approved Mode
 
@@ -139,4 +145,13 @@ for suspected vulnerabilities.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+The root package is distributed under the **Apache License 2.0** —
+see [LICENSE](LICENSE).
+
+The [`x509`](x509/) subpackage is a fork of Go's `crypto/x509` and is
+distributed under the **BSD-3-Clause** license of the Go Authors —
+see [`x509/LICENSE`](x509/LICENSE).
+
+Third-party material (fiat-crypto generated arithmetic, Wycheproof
+test vectors, etc.) is documented in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
