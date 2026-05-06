@@ -38,6 +38,22 @@ rights reserved. The full license text is distributed with the Go
 toolchain and is available at
 [https://go.dev/LICENSE](https://go.dev/LICENSE).
 
+## Go standard library (x509 subpackage)
+
+**Files:** All `.go` files under `x509/` except `brainpool.go`,
+`brainpool_test.go`, `external_ec_hooks.go`, `godebug_stub.go` and
+`root_stub.go`.
+
+**Origin:** Forked from [`crypto/x509`](https://cs.opensource.google/go/go/+/refs/heads/master:src/crypto/x509/)
+in the Go standard library (Go 1.26.0). The fork adds generic external
+EC hook points so Brainpool keys can flow through `ParseCertificate`,
+`MarshalPKCS8PrivateKey`, etc., without modifying the upstream call
+sites further than necessary. See [`x509/brainpool.go`](x509/brainpool.go)
+for the wiring.
+
+**License:** **BSD-3-Clause**. Copyright (c) 2009 The Go Authors. All
+rights reserved. The full text is in [`x509/LICENSE`](x509/LICENSE).
+
 ## Google Wycheproof test vectors
 
 **Files:** `testdata/wycheproof/ecdsa_brainpoolP256r1_sha256.json.gz`,
