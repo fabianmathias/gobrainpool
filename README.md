@@ -85,6 +85,20 @@ for the full API. The curve-handle pattern mirrors `crypto/ecdh`:
 `GenerateKey`, `NewPublicKey`, and `NewPrivateKey` on. `*PrivateKey`
 implements `crypto.Signer`.
 
+## X.509 / certificate support
+
+The [`x509`](x509/) subpackage is a minimal fork of Go's `crypto/x509` that
+transparently handles Brainpool keys in `ParseCertificate`,
+`MarshalPKCS8PrivateKey`, `VerifyOptions`, etc.
+
+```
+go get github.com/fabianmathias/gobrainpool@v1.1.0
+```
+
+```go
+import x509 "github.com/fabianmathias/gobrainpool/x509"
+```
+
 ## Scope
 
 This package provides the curve layer: ECDSA, ECDH, point and scalar
