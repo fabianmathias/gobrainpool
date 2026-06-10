@@ -1,12 +1,13 @@
 // Brainpool curve wiring for this fork.
 //
-// The stdlib crypto/x509 files in this fork only contain four generic hook
+// The stdlib crypto/x509 files in this fork only contain six generic hook
 // variables (parseExternalECPublicKey, parseExternalECPrivateKey,
 // marshalExternalECPublicKey, marshalExternalECPrivateKey,
-// verifyExternalECSignature, signingParamsForExternalECKey) plus the call
-// sites that consult them. None of those files import gobrainpool. All
-// Brainpool-specific knowledge — OIDs, key types, signature verification,
-// hash-to-curve pairing — lives in this file and is registered via init().
+// verifyExternalECSignature, signingParamsForExternalECKey; declared in
+// external_ec_hooks.go) plus the call sites that consult them. None of
+// those files import gobrainpool. All Brainpool-specific knowledge —
+// OIDs, key types, signature verification, hash-to-curve pairing — lives
+// in this file and is registered via init().
 //
 // Result: the diff against upstream crypto/x509 stays minimal and Brainpool
 // support is fully isolated to this single file plus brainpool_test.go.

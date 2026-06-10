@@ -558,7 +558,7 @@ func curveCanonicalizePoint(c *Curve, data []byte) ([]byte, error) {
 // TestEnforce_PrimitiveCallSitesAreGated (indicator_test.go).
 
 // newSignDRBG picks the nonce generator: nil hedge selects pure RFC
-// 6979 deterministic; a non-nil hedge selects the SHA-512 hedged
+// 6979 deterministic; a non-nil hedge selects the curve-matched hedged
 // construction of draft-irtf-cfrg-det-sigs-with-noise-04.
 func newSignDRBG(c *Curve, xBytes, hashMsg, hedge []byte) (*hmacDRBG, error) {
 	if hedge == nil {

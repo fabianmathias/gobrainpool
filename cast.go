@@ -209,14 +209,14 @@ var lookupECDSAVector = func(c *Curve) ecdsaCASTVector {
 	panic("gobrainpool: unknown curve in CAST")
 }
 
-// ECDH CAST vectors are taken verbatim from RFC 7027 §2 (the
+// ECDH CAST vectors are taken verbatim from RFC 7027 Appendix A (the
 // authoritative test-vector source for Brainpool curves), so the
 // pre-operational self-test exercises the ECDH primitive against an
 // independent reference rather than internal-consistency-only.
 //
-//   - bp256r1: RFC 7027 §2.1
-//   - bp384r1: RFC 7027 §2.2
-//   - bp512r1: RFC 7027 §2.3
+//   - bp256r1: RFC 7027 §A.1
+//   - bp384r1: RFC 7027 §A.2
+//   - bp512r1: RFC 7027 §A.3
 //
 // privA / pubB / expectedZ are the inputs and expected output of one
 // half of the RFC's symmetric exchange (dA · QB → xZ).

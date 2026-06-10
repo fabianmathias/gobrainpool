@@ -43,7 +43,10 @@ What's tested here:
 
 - RFC 7027 definitional vectors
 - Project Wycheproof ECDSA suites for BP256r1 / BP384r1 / BP512r1
-- Side-channel timing indicators (`indicator_test.go`)
+- Scalar multiplication cross-checked against an independent
+  `math/big` reference implementation
+- Approved-parameter enforcement / service indicator
+  (`indicator_test.go`)
 
 Under the hood: Renes-Costello-Batina complete projective formulas,
 fiat-crypto generated field arithmetic, RFC 6979 deterministic ECDSA,

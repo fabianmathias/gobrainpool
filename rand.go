@@ -1,7 +1,6 @@
 package gobrainpool
 
 import (
-	"errors"
 	"io"
 )
 
@@ -49,7 +48,3 @@ func newRNGDRBG(r io.Reader, c *Curve) (*hmacDRBG, error) {
 	clear(seed[:])
 	return drbg, nil
 }
-
-// errRNGDRBG wraps the underlying DRBG error, currently unused but kept
-// for future reseed/state-error paths.
-var _ = errors.New
