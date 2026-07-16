@@ -3,7 +3,7 @@
 Notable user-visible changes are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## v1.2.0 - 2026-07-16
+## v1.1.2 - 2026-07-16
 
 ### Changed
 
