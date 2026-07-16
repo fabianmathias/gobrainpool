@@ -6,7 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
+	"os"
 	"strings"
 	"testing"
 )
@@ -196,42 +196,50 @@ func TestEnforce_PrimitiveCallSitesAreGated(t *testing.T) {
 	}
 
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool {
-		return !strings.HasSuffix(fi.Name(), "_test.go")
-	}, 0)
+	entries, err := os.ReadDir(".")
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("read package directory: %v", err)
+	}
+	var files []*ast.File
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		files = append(files, f)
 	}
 
 	seen := make(map[string]struct{})
-	for _, pkg := range pkgs {
-		for _, f := range pkg.Files {
-			for _, decl := range f.Decls {
-				fn, ok := decl.(*ast.FuncDecl)
-				if !ok {
-					continue
-				}
-				caller := fn.Name.Name
-				ast.Inspect(fn, func(n ast.Node) bool {
-					call, ok := n.(*ast.CallExpr)
-					if !ok {
-						return true
-					}
-					ident, ok := call.Fun.(*ast.Ident)
-					if !ok {
-						return true
-					}
-					if _, isPrim := primitives[ident.Name]; !isPrim {
-						return true
-					}
-					seen[caller] = struct{}{}
-					if _, allowed := allowedCallers[caller]; !allowed {
-						t.Errorf("disallowed primitive call: %s() calls %s() at %s",
-							caller, ident.Name, fset.Position(call.Pos()))
-					}
-					return true
-				})
+	for _, f := range files {
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
 			}
+			caller := fn.Name.Name
+			ast.Inspect(fn, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				ident, ok := call.Fun.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				if _, isPrim := primitives[ident.Name]; !isPrim {
+					return true
+				}
+				seen[caller] = struct{}{}
+				if _, allowed := allowedCallers[caller]; !allowed {
+					t.Errorf("disallowed primitive call: %s() calls %s() at %s",
+						caller, ident.Name, fset.Position(call.Pos()))
+				}
+				return true
+			})
 		}
 	}
 

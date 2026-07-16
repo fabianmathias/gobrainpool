@@ -15,7 +15,7 @@ handles, byte-only keys.
 go get github.com/fabianmathias/gobrainpool
 ```
 
-Pure Go, no cgo.
+Pure Go, no cgo. The minimum supported Go version is 1.26.
 
 ## Usage
 
@@ -31,8 +31,11 @@ shared, _ := priv.ECDH(peer)
 
 Full API on
 [pkg.go.dev](https://pkg.go.dev/github.com/fabianmathias/gobrainpool).
-For X.509 handling, see the [`x509`](x509/) subpackage (a minimal
-fork of Go's `crypto/x509`).
+For X.509 handling, see the [`x509`](x509/) subpackage. It is a focused
+fork of Go's `crypto/x509` with Brainpool key, certificate, CSR and
+signature support. The fork does not read operating-system trust stores;
+callers provide trusted roots explicitly. Its upstream version and local
+delta are recorded in [`x509/UPSTREAM.md`](x509/UPSTREAM.md).
 
 ## Status
 
@@ -45,8 +48,10 @@ What's tested here:
 - Project Wycheproof ECDSA suites for BP256r1 / BP384r1 / BP512r1
 - Scalar multiplication cross-checked against an independent
   `math/big` reference implementation
-- Approved-parameter enforcement / service indicator
+- Approved-parameter enforcement
   (`indicator_test.go`)
+- Brainpool X.509 certificate and PKCS#8 round trips on all three curves
+- X.509 regressions carried forward from the tracked Go standard library
 
 Under the hood: Renes-Costello-Batina complete projective formulas,
 fiat-crypto generated field arithmetic, RFC 6979 deterministic ECDSA,

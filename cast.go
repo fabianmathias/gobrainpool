@@ -28,7 +28,7 @@ import (
 // ensureSelfTestsPassed is called at the top of every exported service
 // entry: SignASN1, SignDeterministicASN1, VerifyASN1, GenerateKey,
 // NewPrivateKey, NewPublicKey, ECDH. A call that reaches the
-// service-indicator recording has by construction passed the CAST.
+// cryptographic operation has by construction passed the CAST.
 
 // selfTestPassed records whether the most recent CAST run succeeded.
 // Set to true on the initial successful sync.OnceFunc run; flipped by
@@ -269,8 +269,8 @@ func hexMust(s string) []byte {
 // Runs on every path that constructs a PrivateKey (GenerateKey and
 // NewPrivateKey, both via newPrivateKeyFromScalar). Uses the
 // package-internal sign/verify primitives directly to avoid re-
-// entering the service-indicator wrapper; a PCT is module-internal
-// plumbing, not a service the caller invoked.
+// entering the exported service and its approval checks; a PCT is
+// module-internal plumbing, not a service the caller invoked.
 //
 // Mirrors stdlib fipsPCT in crypto/internal/fips140/ecdsa/cast.go.
 func pairwiseConsistencyCheck(priv *PrivateKey) error {

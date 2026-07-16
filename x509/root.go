@@ -57,19 +57,17 @@ func initSystemRoots() {
 
 var x509usefallbackroots = godebugSetting{}
 
-// SetFallbackRoots sets the roots to use during certificate verification, if no
-// custom roots are specified and a platform verifier or a system certificate
-// pool is not available (for instance in a container which does not have a root
-// certificate bundle). SetFallbackRoots will panic if roots is nil.
+// SetFallbackRoots sets the roots to use during certificate verification when
+// [VerifyOptions.Roots] is nil. This fork does not load an operating-system
+// trust store, so applications should normally either call SetFallbackRoots at
+// process startup or pass an explicit pool in every VerifyOptions value.
+// SetFallbackRoots will panic if roots is nil.
 //
 // SetFallbackRoots may only be called once, if called multiple times it will
 // panic.
 //
-// The fallback behavior can be forced on all platforms, even when there is a
-// system certificate pool, by setting GODEBUG=x509usefallbackroots=1 (note that
-// on Windows and macOS this will disable usage of the platform verification
-// APIs and cause the pure Go verifier to be used). Setting
-// x509usefallbackroots=1 without calling SetFallbackRoots has no effect.
+// The GODEBUG=x509usefallbackroots setting has no practical effect in this
+// fork because no platform verifier or system certificate pool is present.
 func SetFallbackRoots(roots *CertPool) {
 	if roots == nil {
 		panic("roots must be non-nil")

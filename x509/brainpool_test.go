@@ -106,3 +106,78 @@ func TestBrainpoolPKCS8Roundtrip(t *testing.T) {
 		})
 	}
 }
+
+// TestBrainpoolPKIXPublicKeyRoundtrip exercises the standalone SubjectPublicKeyInfo
+// helpers used by certificate, CSR, and application-level key exchange code.
+func TestBrainpoolPKIXPublicKeyRoundtrip(t *testing.T) {
+	for _, c := range []*gobrainpool.Curve{
+		gobrainpool.BP256r1(),
+		gobrainpool.BP384r1(),
+		gobrainpool.BP512r1(),
+	} {
+		t.Run(c.Name(), func(t *testing.T) {
+			priv, err := c.GenerateKey(rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			der, err := MarshalPKIXPublicKey(priv.PublicKey())
+			if err != nil {
+				t.Fatalf("MarshalPKIXPublicKey: %v", err)
+			}
+			got, err := ParsePKIXPublicKey(der)
+			if err != nil {
+				t.Fatalf("ParsePKIXPublicKey: %v", err)
+			}
+			gotPub, ok := got.(*gobrainpool.PublicKey)
+			if !ok {
+				t.Fatalf("got %T, want *gobrainpool.PublicKey", got)
+			}
+			if !gotPub.Equal(priv.PublicKey()) {
+				t.Fatal("round-tripped public key differs from original")
+			}
+		})
+	}
+}
+
+// TestBrainpoolCSRRoundtrip covers CSR creation, parsing, public-key decoding,
+// and signature verification for each supported Brainpool curve.
+func TestBrainpoolCSRRoundtrip(t *testing.T) {
+	for _, c := range []*gobrainpool.Curve{
+		gobrainpool.BP256r1(),
+		gobrainpool.BP384r1(),
+		gobrainpool.BP512r1(),
+	} {
+		t.Run(c.Name(), func(t *testing.T) {
+			priv, err := c.GenerateKey(rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			der, err := CreateCertificateRequest(rand.Reader, &CertificateRequest{
+				Subject:  pkix.Name{CommonName: "gobrainpool CSR " + c.Name()},
+				DNSNames: []string{"example.test"},
+			}, priv)
+			if err != nil {
+				t.Fatalf("CreateCertificateRequest: %v", err)
+			}
+			csr, err := ParseCertificateRequest(der)
+			if err != nil {
+				t.Fatalf("ParseCertificateRequest: %v", err)
+			}
+			gotPub, ok := csr.PublicKey.(*gobrainpool.PublicKey)
+			if !ok {
+				t.Fatalf("parsed PublicKey is %T, want *gobrainpool.PublicKey", csr.PublicKey)
+			}
+			if !gotPub.Equal(priv.PublicKey()) {
+				t.Fatal("CSR public key differs from signer")
+			}
+			if err := csr.CheckSignature(); err != nil {
+				t.Fatalf("CheckSignature: %v", err)
+			}
+			if len(csr.DNSNames) != 1 || csr.DNSNames[0] != "example.test" {
+				t.Fatalf("DNSNames = %v, want [example.test]", csr.DNSNames)
+			}
+		})
+	}
+}

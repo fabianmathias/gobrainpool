@@ -14,9 +14,9 @@ sooner for actively exploited issues.
 
 ## Supported versions
 
-Pre-1.0: only the latest tagged release receives security fixes. Once
-v1.0 is cut, the latest minor line will receive fixes; any further
-support commitment will be stated here.
+Only the latest tagged minor release receives security fixes. Users should
+upgrade to the newest release before reporting a problem against an older
+line.
 
 ## Security model
 
