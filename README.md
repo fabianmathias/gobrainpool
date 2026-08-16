@@ -19,11 +19,11 @@ handles, byte-only keys, no `big.Int` in the public surface.
 
 ## Supported curves
 
-| Curve     | Key size | Notes                                   |
-|-----------|----------|------------------------------------------|
-| BP256r1   | 256-bit  | most common choice, e.g. German eID/PKI |
-| BP384r1   | 384-bit  |                                          |
-| BP512r1   | 512-bit  |                                          |
+| Curve   | Field size | Constructor  |
+|---------|------------|--------------|
+| BP256r1 | 256-bit    | `BP256r1()`  |
+| BP384r1 | 384-bit    | `BP384r1()`  |
+| BP512r1 | 512-bit    | `BP512r1()`  |
 
 ## Install
 
@@ -77,8 +77,9 @@ cryptography professionals. Read the code, check the test coverage,
 and satisfy yourself it's correct before using it for anything where
 being wrong would actually hurt.
 
-Found a vulnerability? Please open an issue or reach out directly
-rather than filing a public exploit.
+Found a vulnerability? Please report it **privately** via GitHub
+Security Advisories ("Security" tab → "Report a vulnerability") rather
+than opening a public issue or pull request.
 
 ## Contributing
 

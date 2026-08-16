@@ -13,6 +13,12 @@ Notable user-visible changes are documented here. This project follows
   commitment this project isn't taking on for a general audience.
   Consumers who need it can vendor or fork the last release that
   included it (v1.1.2).
+- Note on versioning: removing an exported package is a breaking change
+  and would call for a major bump under strict SemVer. It is released
+  here as a minor because the package had no known external consumers,
+  and the `/v2` import path that a major bump requires would have added
+  permanent friction for every future user. The module therefore stays
+  on the v1 path.
 
 ## v1.1.2 - 2026-07-16
 
