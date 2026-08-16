@@ -1,6 +1,5 @@
 # gobrainpool
 
-[![CI](https://github.com/fabianmathias/gobrainpool/actions/workflows/ci.yml/badge.svg)](https://github.com/fabianmathias/gobrainpool/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/fabianmathias/gobrainpool.svg)](https://pkg.go.dev/github.com/fabianmathias/gobrainpool)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
@@ -67,8 +66,8 @@ Correctness is checked against RFC 7027 known-answer vectors, Project
 Wycheproof's ECDSA suites for all three curves (`wycheproof_test.go`),
 an independent `math/big` scalar-multiplication reference
 (`cast_test.go`), and approved-parameter enforcement
-(`indicator_test.go`). CI runs `go vet`, `go test -race`, and `gofmt`
-on every push and pull request (see [`ci.yml`](.github/workflows/ci.yml)).
+(`indicator_test.go`). Run locally with `go vet ./...`, `go test -race
+./...`, and `gofmt -l .`.
 
 ## Security
 
