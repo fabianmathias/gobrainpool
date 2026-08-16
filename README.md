@@ -1,13 +1,30 @@
 # gobrainpool
 
-Pure-Go Brainpool elliptic curves (BP256r1, BP384r1, BP512r1) per
-[RFC 5639](https://datatracker.ietf.org/doc/html/rfc5639), with
-constant-time ECDSA and ECDH.
+[![CI](https://github.com/fabianmathias/gobrainpool/actions/workflows/ci.yml/badge.svg)](https://github.com/fabianmathias/gobrainpool/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/fabianmathias/gobrainpool.svg)](https://pkg.go.dev/github.com/fabianmathias/gobrainpool)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-A focused alternative to `ProtonMail/go-crypto/brainpool` (deprecated
-`*big.Int`, not constant-time) and `ebfe/brainpool` (non-constant-time
-per its own file header). The API mirrors `crypto/ecdh`: opaque curve
-handles, byte-only keys.
+> **This is a hobby project, not an audited cryptography library.**
+> Review the code yourself before relying on it for anything that
+> actually matters.
+
+Constant-time Brainpool elliptic curves (BP256r1, BP384r1, BP512r1) for
+Go, with ECDSA and ECDH on top. Pure Go, no cgo, Go 1.26+.
+
+## Why
+
+Go's standard library has no Brainpool support
+([RFC 5639](https://datatracker.ietf.org/doc/html/rfc5639)); this fills
+that gap the way `crypto/ecdh` fills it for NIST curves - opaque curve
+handles, byte-only keys, no `big.Int` in the public surface.
+
+## Supported curves
+
+| Curve     | Key size | Notes                                   |
+|-----------|----------|------------------------------------------|
+| BP256r1   | 256-bit  | most common choice, e.g. German eID/PKI |
+| BP384r1   | 384-bit  |                                          |
+| BP512r1   | 512-bit  |                                          |
 
 ## Install
 
@@ -15,55 +32,60 @@ handles, byte-only keys.
 go get github.com/fabianmathias/gobrainpool
 ```
 
-Pure Go, no cgo. The minimum supported Go version is 1.26.
-
 ## Usage
 
 ```go
-priv, _ := gobrainpool.BP256r1().GenerateKey(rand.Reader)
+import (
+	"crypto/sha256"
+	"crypto/rand"
 
-hash := sha256.Sum256(msg)
-sig, _ := gobrainpool.SignASN1(rand.Reader, priv, hash[:])
-ok := gobrainpool.VerifyASN1(priv.PublicKey(), hash[:], sig)
+	"github.com/fabianmathias/gobrainpool"
+)
 
-shared, _ := priv.ECDH(peer)
+priv, err := gobrainpool.BP256r1().GenerateKey(rand.Reader)
+peer, err := gobrainpool.BP256r1().GenerateKey(rand.Reader)
+
+digest := sha256.Sum256([]byte("message"))
+sig, err := gobrainpool.SignASN1(rand.Reader, priv, digest[:])
+ok := gobrainpool.VerifyASN1(priv.PublicKey(), digest[:], sig)
+
+shared, err := priv.ECDH(peer.PublicKey())
 ```
+
+(error handling omitted above for brevity — check every `err` in real code)
 
 Full API on
 [pkg.go.dev](https://pkg.go.dev/github.com/fabianmathias/gobrainpool).
-For X.509 handling, see the [`x509`](x509/) subpackage. It is a focused
-fork of Go's `crypto/x509` with Brainpool key, certificate, CSR and
-signature support. The fork does not read operating-system trust stores;
-callers provide trusted roots explicitly. Its upstream version and local
-delta are recorded in [`x509/UPSTREAM.md`](x509/UPSTREAM.md).
 
-## Status
+Design rationale, algorithm choices and the exact constant-time scope
+are in [`doc.go`](doc.go) - read that before depending on this for
+anything that matters.
 
-Personal open-source project, maintained in spare time. Not
-independently audited.
+## Testing
 
-What's tested here:
-
-- RFC 7027 definitional vectors
-- Project Wycheproof ECDSA suites for BP256r1 / BP384r1 / BP512r1
-- Scalar multiplication cross-checked against an independent
-  `math/big` reference implementation
-- Approved-parameter enforcement
-  (`indicator_test.go`)
-- Brainpool X.509 certificate and PKCS#8 round trips on all three curves
-- X.509 regressions carried forward from the tracked Go standard library
-
-Under the hood: Renes-Costello-Batina complete projective formulas,
-fiat-crypto generated field arithmetic, RFC 6979 deterministic ECDSA,
-strict DER via `golang.org/x/crypto/cryptobyte`. See
-[`doc.go`](doc.go) for the longer story.
+Correctness is checked against RFC 7027 known-answer vectors, Project
+Wycheproof's ECDSA suites for all three curves (`wycheproof_test.go`),
+an independent `math/big` scalar-multiplication reference
+(`cast_test.go`), and approved-parameter enforcement
+(`indicator_test.go`). CI runs `go vet`, `go test -race`, and `gofmt`
+on every push and pull request (see [`ci.yml`](.github/workflows/ci.yml)).
 
 ## Security
 
-Threat model and private disclosure: [SECURITY.md](SECURITY.md).
+This is a personal, unpaid side project maintained by one person in
+spare time - it has **not** been independently audited or reviewed by
+cryptography professionals. Read the code, check the test coverage,
+and satisfy yourself it's correct before using it for anything where
+being wrong would actually hurt.
+
+Found a vulnerability? Please open an issue or reach out directly
+rather than filing a public exploit.
+
+## Contributing
+
+Issues and pull requests are welcome. For anything non-trivial, please open an issue first to discuss the approach.
 
 ## License
 
-Apache-2.0 ([LICENSE](LICENSE)). The [`x509`](x509/) subpackage
-carries Go's BSD-3-Clause. Third-party material in
+Apache-2.0 ([LICENSE](LICENSE)). Third-party material in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

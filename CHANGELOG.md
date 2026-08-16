@@ -3,6 +3,17 @@
 Notable user-visible changes are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## v1.2.0 - 2026-08-16
+
+### Removed
+
+- Removed the `x509` subpackage. Providing Brainpool X.509 support means
+  forking Go's `crypto/x509` wholesale — the standard library has no
+  extension points for non-NIST curves — and that is a maintenance
+  commitment this project isn't taking on for a general audience.
+  Consumers who need it can vendor or fork the last release that
+  included it (v1.1.2).
+
 ## v1.1.2 - 2026-07-16
 
 ### Changed
