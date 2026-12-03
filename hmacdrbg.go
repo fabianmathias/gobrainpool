@@ -46,7 +46,7 @@ type hmacDRBG struct {
 	qbytes         int
 	nBE            []byte // N as a big-endian byte slice of length qbytes
 	primed         bool   // true once next()/generate() has emitted at least one value
-	reseedCounter  uint64
+	reseedCounter  uint64 // 1 after instantiation (§10.1.2.3), +1 per Generate request
 	reseedInterval uint64
 	allowNext      bool // false for the RNG-wrapper instance; guards against misuse via next()
 }
@@ -149,6 +149,7 @@ func newPlainHMACDRBG(newHash func() hash.Hash, entropy, nonce, persStr []byte, 
 		V:              V,
 		qbytes:         qbytes,
 		nBE:            nBE,
+		reseedCounter:  1, // §10.1.2.3 Instantiate: reseed_counter = 1
 		reseedInterval: reseedIntervalDefault,
 		allowNext:      nBE != nil,
 	}
@@ -205,6 +206,7 @@ func newBlockAlignedHMACDRBG(newHash func() hash.Hash, entropy, nonce []byte, pe
 		V:              V,
 		qbytes:         qbytes,
 		nBE:            nBE,
+		reseedCounter:  1, // §10.1.2.3 Instantiate: reseed_counter = 1
 		reseedInterval: reseedIntervalDefault,
 		allowNext:      nBE != nil,
 	}
@@ -220,31 +222,54 @@ func pad000(h hash.Hash, writtenSoFar int) {
 	}
 }
 
+// maxNonceAttempts bounds the range-check retry loop in next(). A single
+// emission lands outside [1, N-1] with probability below 0.34 on every
+// Brainpool curve, so exhausting the bound has probability below 2^-190
+// and can never happen on a correct implementation. The bound exists so
+// that a broken DRBG state returns an error instead of spinning forever.
+const maxNonceAttempts = 128
+
+// errNonceExhausted is returned from next() when maxNonceAttempts
+// consecutive emissions all failed the range check.
+var errNonceExhausted = errors.New("gobrainpool: HMAC-DRBG produced no in-range nonce")
+
 // next emits the next candidate nonce k in [1, N-1] per SP 800-90A
-// §10.1.2.5 with the extra range-check retry. The first call runs the
-// Generate step directly; subsequent calls first apply the HMAC-DRBG
+// §10.1.2.5 with the extra range-check retry. The first attempt runs the
+// Generate step directly; every later attempt first applies the HMAC-DRBG
 // update rule (K = HMAC_K(V || 0x00); V = HMAC_K(V)) before regenerating
 // T, which is also exactly the RFC 6979 §3.2 step-h continuation.
 //
-// Returns errReseedRequired if reseed_interval is exhausted (SP 800-90A
-// §10.1.2.5 Step 1). Panics if the DRBG was instantiated in RNG-wrapper
-// mode (allowNext == false), which would otherwise loop forever in the
-// nBE==nil range check — see newRNGDRBG for that path's caveat.
+// Reseed accounting is per request, not per attempt: the counter starts at
+// 1 after instantiation (§10.1.2.3), the request is refused once it
+// exceeds reseed_interval (§10.1.2.5 step 1, a strict >), and a successful
+// request increments it once (step 7). Retries inside one request do not
+// increment, because the Generate process in §10.1.2.5 has no rejection
+// loop of its own.
+//
+// The retry loop is bounded like every other rejection loop in this
+// package (sign256/384/512, randScalarBytes): 128 consecutive rejections
+// have probability below 2^-190, so the bound never fires on a correct
+// implementation and only turns a corrupted state into an error instead of
+// a hung signature. Returns errReseedRequired once the interval is
+// exhausted and errNonceExhausted if the bound is hit. Panics if the DRBG
+// was instantiated in RNG-wrapper mode (allowNext == false), where the nil
+// nBE would make the range check reject every emission.
 func (g *hmacDRBG) next() ([]byte, error) {
 	if !g.allowNext {
 		panic("gobrainpool: hmacDRBG.next called on RNG-wrapper instance")
 	}
-	if g.reseedCounter >= g.reseedInterval {
+	if g.reseedCounter > g.reseedInterval {
 		return nil, errReseedRequired
 	}
-	if g.primed {
-		g.K = g.hmac(g.V, []byte{0x00})
-		g.V = g.hmac(g.V)
-	}
-	g.primed = true
 
 	T := make([]byte, 0, g.qbytes+len(g.V))
-	for {
+	for attempt := 0; attempt < maxNonceAttempts; attempt++ {
+		if g.primed {
+			g.K = g.hmac(g.V, []byte{0x00})
+			g.V = g.hmac(g.V)
+		}
+		g.primed = true
+
 		T = T[:0]
 		for len(T) < g.qbytes {
 			g.V = g.hmac(g.V)
@@ -260,9 +285,8 @@ func (g *hmacDRBG) next() ([]byte, error) {
 			g.reseedCounter++
 			return out, nil
 		}
-		g.K = g.hmac(g.V, []byte{0x00})
-		g.V = g.hmac(g.V)
 	}
+	return nil, errNonceExhausted
 }
 
 func (g *hmacDRBG) hmac(data ...[]byte) []byte {
@@ -280,7 +304,7 @@ func (g *hmacDRBG) hmac(data ...[]byte) []byte {
 //
 // Returns errReseedRequired if reseed_interval is exhausted.
 func (g *hmacDRBG) generate(n int) ([]byte, error) {
-	if g.reseedCounter >= g.reseedInterval {
+	if g.reseedCounter > g.reseedInterval {
 		return nil, errReseedRequired
 	}
 	if g.primed {

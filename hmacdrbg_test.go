@@ -1,6 +1,7 @@
 package gobrainpool
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
@@ -176,4 +177,74 @@ func bytesEqual(a, b []byte) bool {
 		}
 	}
 	return true
+}
+
+// TestHMACDRBG_NextReseedAccounting pins the SP 800-90A reseed accounting
+// of next(): the counter starts at 1 after instantiation (§10.1.2.3),
+// increments once per successful request (§10.1.2.5 step 7), is unaffected
+// by retries inside a request, and the request is refused once it exceeds
+// reseed_interval (step 1, a strict >).
+func TestHMACDRBG_NextReseedAccounting(t *testing.T) {
+	entropy := bytes.Repeat([]byte{0x11}, 32)
+
+	// An order of 2 admits exactly one in-range nonce, so every emission
+	// an instance holding this nBE can produce is rejected.
+	alwaysRejected := func() *hmacDRBG {
+		two := make([]byte, 32)
+		two[31] = 2
+		return newPlainHMACDRBG(sha256.New, entropy, nil, nil, 32, two)
+	}
+
+	t.Run("instantiate_starts_at_one", func(t *testing.T) {
+		g := newPlainHMACDRBG(sha256.New, entropy, nil, nil, 32, bp256r1.nBE)
+		if g.reseedCounter != 1 {
+			t.Errorf("reseedCounter = %d after instantiation, want 1", g.reseedCounter)
+		}
+	})
+
+	t.Run("success_counts_once", func(t *testing.T) {
+		g := newPlainHMACDRBG(sha256.New, entropy, nil, nil, 32, bp256r1.nBE)
+		if _, err := g.next(); err != nil {
+			t.Fatalf("next(): %v", err)
+		}
+		if g.reseedCounter != 2 {
+			t.Errorf("reseedCounter = %d after one request, want 2", g.reseedCounter)
+		}
+	})
+
+	t.Run("retries_do_not_count", func(t *testing.T) {
+		g := alwaysRejected()
+		if _, err := g.next(); err != errNonceExhausted {
+			t.Fatalf("next() error = %v, want errNonceExhausted", err)
+		}
+		if g.reseedCounter != 1 {
+			t.Errorf("reseedCounter = %d after %d rejected emissions, want 1 (retries are not requests)",
+				g.reseedCounter, maxNonceAttempts)
+		}
+	})
+
+	t.Run("exhausted_before_request", func(t *testing.T) {
+		g := newPlainHMACDRBG(sha256.New, entropy, nil, nil, 32, bp256r1.nBE)
+		g.reseedCounter = g.reseedInterval + 1
+		if _, err := g.next(); err != errReseedRequired {
+			t.Fatalf("next() error = %v, want errReseedRequired", err)
+		}
+		if g.reseedCounter != g.reseedInterval+1 {
+			t.Errorf("reseedCounter = %d after a refused request, want %d", g.reseedCounter, g.reseedInterval+1)
+		}
+	})
+
+	t.Run("boundary_is_strict", func(t *testing.T) {
+		// reseed_counter == reseed_interval is still allowed; the refusal
+		// only kicks in above it. The single request below succeeds with
+		// probability 1-2^-190, since the real order is used here.
+		g := newPlainHMACDRBG(sha256.New, entropy, nil, nil, 32, bp256r1.nBE)
+		g.reseedCounter = g.reseedInterval
+		if _, err := g.next(); err != nil {
+			t.Fatalf("next() at the boundary: %v", err)
+		}
+		if _, err := g.next(); err != errReseedRequired {
+			t.Fatalf("next() past the boundary error = %v, want errReseedRequired", err)
+		}
+	})
 }
