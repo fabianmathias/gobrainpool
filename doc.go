@@ -2,7 +2,7 @@
 // BP384r1 and BP512r1 from RFC 5639, with ECDSA signing, verification and
 // ECDH on top. Go's standard library has no Brainpool support; this fills that
 // gap with the shape of crypto/ecdh: opaque curve handles, byte-only keys, no
-// big.Int on the API surface. Unaudited hobby project.
+// big.Int on the API surface. Neither audited nor externally reviewed.
 //
 // Curve is a handle from [BP256r1], [BP384r1] or [BP512r1]; keys are built only
 // through its GenerateKey, NewPrivateKey or NewPublicKey. Private keys serialize

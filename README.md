@@ -7,8 +7,9 @@ Brainpool elliptic curves for Go: BP256r1, BP384r1 and BP512r1 as defined in
 [RFC 5639](https://datatracker.ietf.org/doc/html/rfc5639), with ECDSA and ECDH.
 Pure Go, no cgo, Go 1.26+. The standard library has no Brainpool support.
 
-> Hobby project, one maintainer, not audited. Read the source and the tests
-> before trusting it with anything that matters.
+> **Not audited and not externally reviewed.** One maintainer, spare time.
+> Read the source and the tests before using this where being wrong would
+> actually matter.
 
 ```
 go get github.com/fabianmathias/gobrainpool
