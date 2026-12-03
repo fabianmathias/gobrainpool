@@ -1360,3 +1360,50 @@ func benchVerify(b *testing.B, c *Curve) {
 func BenchmarkVerify_BP256r1(b *testing.B) { benchVerify(b, BP256r1()) }
 func BenchmarkVerify_BP384r1(b *testing.B) { benchVerify(b, BP384r1()) }
 func BenchmarkVerify_BP512r1(b *testing.B) { benchVerify(b, BP512r1()) }
+
+// TestNilAndZeroValueKeys covers malformed key handles. A zero-value
+// *PublicKey or *PrivateKey is constructible by any caller, so the signing
+// and verification entry points have to reject it with a false / error
+// result. Before this test they panicked on the nil curve's byteSize read.
+func TestNilAndZeroValueKeys(t *testing.T) {
+	digest := make([]byte, 32)
+	sig := []byte{0x30, 0x00}
+	var nilPriv *PrivateKey
+	var nilPub *PublicKey
+	privs := []*PrivateKey{nilPriv, {}}
+	pubs := []*PublicKey{nilPub, {}}
+
+	t.Run("VerifyASN1", func(t *testing.T) {
+		for i, pub := range pubs {
+			if VerifyASN1(pub, digest, sig) {
+				t.Errorf("case %d: VerifyASN1 = true, want false", i)
+			}
+		}
+	})
+	t.Run("SignASN1", func(t *testing.T) {
+		for i, priv := range privs {
+			if _, err := SignASN1(nil, priv, digest); err == nil {
+				t.Errorf("case %d: SignASN1 error = nil, want error", i)
+			}
+		}
+	})
+	t.Run("SignDeterministicASN1", func(t *testing.T) {
+		for i, priv := range privs {
+			if _, err := SignDeterministicASN1(priv, digest); err == nil {
+				t.Errorf("case %d: SignDeterministicASN1 error = nil, want error", i)
+			}
+		}
+	})
+	t.Run("PrivateKey.Sign", func(t *testing.T) {
+		for i, priv := range privs {
+			if _, err := priv.Sign(nil, digest, nil); err == nil {
+				t.Errorf("case %d: PrivateKey.Sign error = nil, want error", i)
+			}
+		}
+	})
+	t.Run("ECDH", func(t *testing.T) {
+		if _, err := (&PrivateKey{}).ECDH(&PublicKey{}); err == nil {
+			t.Error("ECDH on zero-value keys: error = nil, want error")
+		}
+	})
+}

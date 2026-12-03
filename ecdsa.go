@@ -129,6 +129,9 @@ func (c *Curve) NewPublicKey(key []byte) (*PublicKey, error) {
 // entropy is read. With enforcement off, opts is informational only and
 // the digest length is the sole approval-relevant input.
 func (k *PrivateKey) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	if k == nil || k.curve == nil {
+		return nil, errors.New("gobrainpool: invalid private key")
+	}
 	if opts != nil && EnforceApproved() {
 		if h := opts.HashFunc(); h != 0 && h.Size() != k.curve.byteSize {
 			return nil, errors.New("gobrainpool: non-approved operation blocked by approved-parameter enforcement (opts.HashFunc output size must equal curve byte size)")
@@ -166,9 +169,9 @@ func SignASN1(rand io.Reader, priv *PrivateKey, digest []byte) ([]byte, error) {
 // SignDeterministicASN1 produces a pure RFC 6979 deterministic DER-
 // encoded ECDSA signature over digest. The signature is a deterministic
 // function of (priv, digest): the same inputs always produce the same
-// signature bytes. Useful for test vectors and environments where
-// reproducibility is required; callers who want defense against RNG
-// compromise should prefer [SignASN1].
+// signature bytes, and no randomness is consumed at all. Useful for test
+// vectors and anywhere reproducibility matters. [SignASN1] signs the same
+// digest with fresh entropy mixed in, so each call differs.
 func SignDeterministicASN1(priv *PrivateKey, digest []byte) ([]byte, error) {
 	return signASN1(priv, digest, nil)
 }
@@ -178,7 +181,9 @@ func SignDeterministicASN1(priv *PrivateKey, digest []byte) ([]byte, error) {
 // and a fresh entropy block is read from it.
 func signASN1(priv *PrivateKey, digest []byte, rand io.Reader) ([]byte, error) {
 	ensureSelfTestsPassed()
-	if priv == nil || len(priv.d) != priv.curve.byteSize {
+	// The curve check keeps a zero-value *PrivateKey from panicking on the
+	// byteSize read below: malformed keys must yield an error, not a crash.
+	if priv == nil || priv.curve == nil || len(priv.d) != priv.curve.byteSize {
 		return nil, errors.New("gobrainpool: invalid private key")
 	}
 	// In best-effort mode any digest length is accepted: FIPS 186-5
@@ -259,7 +264,7 @@ func addASN1IntBytes(b *cryptobyte.Builder, bytes []byte) {
 // negative components and components ≥ N are all rejected.
 func VerifyASN1(pub *PublicKey, digest, sig []byte) bool {
 	ensureSelfTestsPassed()
-	if pub == nil {
+	if pub == nil || pub.curve == nil {
 		return false
 	}
 	// Same digest-length approval rule as signing. Under approved-
@@ -379,8 +384,10 @@ func hashToIntBytes(hash []byte, c *Curve) []byte {
 // emitted only bits2int. For Brainpool curves N has its top bit set
 // but the remaining bits are well below 2^(bitSize-1), so ~34% of
 // 256-bit inputs exceed N. The DRBG seed therefore diverged from strict
-// RFC 6979 for that fraction of inputs. See rfc6979_test.go for the
-// cross-check against an independent reference implementation.
+// RFC 6979 for that fraction of inputs. See
+// TestRFC6979_CrossCheckProductionVsReference and
+// TestRFC6979_Bits2OctetsReducesModN in ecdsa_test.go for the cross-check
+// against an independent reference implementation.
 func hashToScalarBytes(hash []byte, c *Curve) []byte {
 	orderBits := c.bitSize
 	orderBytes := c.byteSize
