@@ -2,64 +2,46 @@ package gobrainpool
 
 import "sync/atomic"
 
-// Approved Mode
+// Digest-length enforcement
 //
-// Two approval rules govern this package:
+// By default the package accepts a digest of any length and reads it the way
+// crypto/ecdsa does, so SHA-1 and SHA-512 output both sign on any curve.
 //
-//   - For ECDSA Sign and Verify, the digest byte length must equal the
-//     curve byte size: 32 bytes for BP256r1, 48 for BP384r1, 64 for
-//     BP512r1. Other lengths still produce a valid signature or
-//     verification result (via FIPS 186-5 §6.4.1 bits2int), but are
-//     flagged non-approved.
-//   - For GenerateKey, NewPrivateKey, NewPublicKey and ECDH there is
-//     no parameter variability at this layer. On a supported curve
-//     they are always approved.
+// SetEnforceApproved(true) restricts that for the signing and verification
+// entry points: they then accept only a digest whose length equals the curve's
+// byte size, which is 32 for BP256r1, 48 for BP384r1 and 64 for BP512r1. While
+// enforcement is on:
 //
-// Enforcement
+//   - Sign, SignASN1 and SignDeterministicASN1 return an error and no
+//     signature bytes.
+//   - VerifyASN1 returns false without running the verification.
 //
-// SetEnforceApproved(true) switches the package into approved-parameter
-// enforcement. While enforcement is on, a service called with
-// non-approved parameters refuses instead of running:
+// The check runs at the start of each call, before any arithmetic or entropy
+// consumption, so a rejected call has no side effects. The remaining entry
+// points have no varying parameter at this layer and behave the same either
+// way: GenerateKey, NewPrivateKey, NewPublicKey and ECDH.
 //
-//   - Sign / SignASN1 / SignDeterministicASN1 return a non-nil error
-//     and no signature bytes.
-//   - VerifyASN1 returns false without performing any cryptographic
-//     verification.
+// There is no per-call equivalent. Keeping separate state per goroutine needs
+// goroutine-local storage, which an external package cannot obtain without
+// depending on undocumented runtime internals, so the setting is a package-wide
+// switch read atomically on call entry.
 //
-// Guarantee. With enforcement on, no exported service returns a
-// successful result computed on non-approved parameters. The only
-// outcomes on non-approved inputs are (error, no signature) from the
-// Sign family and false from Verify. The check runs at the very start
-// of each service, before any arithmetic or entropy consumption.
-//
-// With enforcement off (the default) the package matches stdlib
-// crypto/ecdsa behaviour: any digest length is accepted and a
-// signature / verification result is computed via bits2int.
-//
-// No per-call approval query
-//
-// The package does not expose a per-call approval query (such as a
-// ServiceIndicator() function). A correct per-goroutine approval state
-// needs goroutine-local storage, which external Go packages cannot
-// obtain without depending on undocumented runtime internals. Approved
-// Mode is therefore expressed as an enforcement guard on call entry
-// rather than a per-call query on call exit.
+// The name is historical: "approved" here means that the digest length matches
+// the curve, not that anything has been validated. See the package
+// documentation.
 
 var approvedModeEnforced atomic.Bool
 
-// SetEnforceApproved switches the package between best-effort mode
-// (default, matches stdlib crypto/ecdsa behaviour: any digest length
-// accepted) and approved-parameter enforcement (non-approved inputs
-// produce errors from Sign and false from Verify without performing
-// the cryptographic operation).
+// SetEnforceApproved turns digest-length enforcement on or off. Off is the
+// default and matches stdlib crypto/ecdsa: any digest length is accepted. On,
+// the signing and verification entry points reject a digest whose length
+// differs from the curve byte size.
 //
-// Safe to call concurrently with crypto operations. Each service
-// reads the flag atomically on entry. Calls that are already in flight
-// when the flag flips complete under the setting that was in effect
-// at their entry. To enforce a consistent setting across a batch of
-// operations, flip the flag before invoking any service in that batch.
+// Safe to call concurrently with crypto operations, since every service reads
+// the flag atomically on entry. A call already in flight when the flag flips
+// finishes under the setting it saw at entry, so flip the flag before starting
+// a batch if the whole batch has to agree.
 func SetEnforceApproved(on bool) { approvedModeEnforced.Store(on) }
 
-// EnforceApproved reports whether approved-parameter enforcement is
-// currently active.
+// EnforceApproved reports whether digest-length enforcement is on.
 func EnforceApproved() bool { return approvedModeEnforced.Load() }

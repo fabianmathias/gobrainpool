@@ -9,37 +9,34 @@ import (
 	"hash"
 )
 
-// hmacDRBG is an SP 800-90A Rev. 1 HMAC_DRBG used to generate ECDSA
-// nonces and approved random bits. It is instantiated ex novo for each
-// signature / RNG-wrapper call and produces successive candidates k in
-// [1, N-1] via next(); the spec's retry rule (§3.2 step h for RFC 6979;
-// equivalent 10.1.2.5 for plain HMAC-DRBG) is applied on out-of-range
-// emissions and between calls so that a caller who rejects the previous
-// k transparently advances the state.
+// hmacDRBG is an SP 800-90A Rev. 1 HMAC_DRBG used to generate ECDSA nonces
+// and random bytes. It is instantiated ex novo for each signature or
+// random-source call and produces successive candidates k in [1, N-1] via
+// next(). The retry rule of RFC 6979 §3.2 step h is applied on out-of-range
+// emissions and between calls, so a caller who rejects the previous k
+// transparently advances the state.
 //
 // Three instantiations are supported:
 //
-//   - RFC 6979 deterministic ECDSA per FIPS 186-5 / RFC 6979 §3.2:
-//     entropy = priv.d, nonce = bits2octets(H), no personalization,
-//     hash function matching the curve order (SHA-256 / SHA-384 /
-//     SHA-512 for BP256r1 / BP384r1 / BP512r1). See newRFC6979Gen.
+//   - RFC 6979 deterministic ECDSA per RFC 6979 §3.2: entropy = priv.d,
+//     nonce = bits2octets(H), no personalization, hash function matching the
+//     curve order (SHA-256 / SHA-384 / SHA-512 for BP256r1 / BP384r1 /
+//     BP512r1). See newRFC6979Gen.
 //
-//   - Hedged ECDSA per draft-irtf-cfrg-det-sigs-with-noise-04 §4:
-//     entropy = Z (fresh random block, curve byteSize), nonce = empty,
-//     personalization = block-aligned [priv.d, bits2octets(H)], hash
-//     function matching the curve order — same per-curve mapping as the
-//     RFC 6979 path so that the DRBG hash is symmetric across both
-//     deterministic and hedged signing. See newHedgedGen.
+//   - Hedged ECDSA per draft-irtf-cfrg-det-sigs-with-noise-04 §4: entropy = Z
+//     (fresh random block, curve byteSize), nonce = empty, personalization =
+//     block-aligned [priv.d, bits2octets(H)], hash function matching the curve
+//     order. Same per-curve mapping as the RFC 6979 path so the DRBG hash is
+//     symmetric across both signing modes. See newHedgedGen.
 //
-//   - Approved-RNG wrapper (rand.go): entropy = caller-supplied seed,
-//     no nonce/persStr, hash function matching the curve. See newRNGDRBG.
+//   - Random-source wrapper (rand.go): entropy = caller-supplied seed, no
+//     nonce or personalization, hash function matching the curve. See
+//     newRNGDRBG.
 //
-// SP 800-90A §10.1.2.5 Step 1 reseed-counter check: each instance
-// enforces reseed_interval = 2^48 generate calls (Tab. 2). On exhaust
-// the DRBG returns an error from next()/generate(); since every callsite
-// instantiates a fresh DRBG and emits ≤ 128·byteSize bytes (≤ 128
-// generate calls), the limit is unreachable in practice but the check
-// is required for normative SP 800-90A conformance.
+// The reseed counter and interval of SP 800-90A §10.1.2.5 are implemented as
+// specified, but every callsite instantiates a fresh DRBG and asks it for at
+// most 128 values, far below the 2^48 ceiling in Table 2, so the limit cannot
+// be reached in practice.
 type hmacDRBG struct {
 	newHash        func() hash.Hash
 	K, V           []byte
@@ -51,10 +48,11 @@ type hmacDRBG struct {
 	allowNext      bool // false for the RNG-wrapper instance; guards against misuse via next()
 }
 
-// reseedIntervalDefault is the SP 800-90A Rev. 1 Tab. 2 ceiling on
-// generate-requests-without-reseed for HMAC-DRBG (all hash variants).
-// Single-use DRBGs in this package never approach this; the check is
-// for normative conformance.
+// reseedIntervalDefault is the SP 800-90A Rev. 1 Table 2 ceiling on
+// generate requests without a reseed, for HMAC-DRBG with any hash variant.
+// Every instance in this package is short-lived and asks for at most 128
+// values, so the ceiling is never approached; it is implemented because the
+// mechanism defines it, not because it can trigger.
 const reseedIntervalDefault uint64 = 1 << 48
 
 // errReseedRequired is returned from next()/generate() when the
@@ -297,10 +295,10 @@ func (g *hmacDRBG) hmac(data ...[]byte) []byte {
 	return m.Sum(nil)
 }
 
-// generate emits n bytes per SP 800-90A §10.1.2.5 Generate, without
-// the ECDSA-specific [1, N-1] range filter that next() applies. Used
-// as the approved random-bit source for the RNG wrapper (see
-// newRNGDRBG); ECDSA nonce generation continues to use next().
+// generate emits n bytes per SP 800-90A §10.1.2.5 Generate, without the
+// ECDSA-specific [1, N-1] range filter that next() applies. It is the
+// random source behind newRNGDRBG; ECDSA nonce generation continues to use
+// next().
 //
 // Returns errReseedRequired if reseed_interval is exhausted.
 func (g *hmacDRBG) generate(n int) ([]byte, error) {

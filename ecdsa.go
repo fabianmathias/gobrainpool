@@ -123,18 +123,17 @@ func (c *Curve) NewPublicKey(key []byte) (*PublicKey, error) {
 // whose output matches the curve size (SHA-256 for BP256r1, SHA-384 for
 // BP384r1, SHA-512 for BP512r1).
 //
-// Under approved-parameter enforcement (see SetEnforceApproved), if
-// opts is non-nil and opts.HashFunc() reports a hash whose output size
-// does not equal the curve byte size, Sign returns an error before any
-// entropy is read. With enforcement off, opts is informational only and
-// the digest length is the sole approval-relevant input.
+// With SetEnforceApproved on, a non-nil opts whose HashFunc reports a hash
+// with a different output size than the curve byte size makes Sign return an
+// error before any entropy is read. With enforcement off, opts is
+// informational only and the digest length is what matters.
 func (k *PrivateKey) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
 	if k == nil || k.curve == nil {
 		return nil, errors.New("gobrainpool: invalid private key")
 	}
 	if opts != nil && EnforceApproved() {
 		if h := opts.HashFunc(); h != 0 && h.Size() != k.curve.byteSize {
-			return nil, errors.New("gobrainpool: non-approved operation blocked by approved-parameter enforcement (opts.HashFunc output size must equal curve byte size)")
+			return nil, errors.New("gobrainpool: opts.HashFunc output size must equal curve byte size (SetEnforceApproved is on)")
 		}
 	}
 	return SignASN1(rand, k, digest)
@@ -186,20 +185,20 @@ func signASN1(priv *PrivateKey, digest []byte, rand io.Reader) ([]byte, error) {
 	if priv == nil || priv.curve == nil || len(priv.d) != priv.curve.byteSize {
 		return nil, errors.New("gobrainpool: invalid private key")
 	}
-	// In best-effort mode any digest length is accepted: FIPS 186-5
-	// §6.4.1 bits2int handles digests wider or narrower than the curve
-	// order. Under approved-parameter enforcement the digest length
-	// must equal the curve byte size or the operation aborts with an
-	// error before any entropy is read or arithmetic is performed.
+	// Any digest length is accepted: the FIPS 186-5 §6.4.1 bits2int rule
+	// handles digests wider or narrower than the curve order. Under
+	// SetEnforceApproved the digest length must equal the curve byte size
+	// or the operation aborts before any entropy is read or arithmetic is
+	// performed.
 	if len(digest) != priv.curve.byteSize && EnforceApproved() {
-		return nil, errors.New("gobrainpool: non-approved operation blocked by approved-parameter enforcement (digest length must equal curve byte size)")
+		return nil, errors.New("gobrainpool: digest length must equal curve byte size (SetEnforceApproved is on)")
 	}
 	var hedge []byte
 	if rand != nil {
-		// Run the hedge entropy through the approved DRBG wrapper for
-		// the same reason randScalarBytes does: the bytes that reach
-		// the crypto core come from an approved SP 800-90A DRBG seeded
-		// from the caller's Reader, not directly from the Reader.
+		// Run the hedge entropy through the DRBG wrapper, for the same
+		// reason randScalarBytes does: the bytes reaching the crypto core
+		// come from an HMAC-DRBG seeded from the caller's Reader, not
+		// straight from the Reader.
 		drbg, err := newRNGDRBG(rand, priv.curve)
 		if err != nil {
 			return nil, err
@@ -267,10 +266,9 @@ func VerifyASN1(pub *PublicKey, digest, sig []byte) bool {
 	if pub == nil || pub.curve == nil {
 		return false
 	}
-	// Same digest-length approval rule as signing. Under approved-
-	// parameter enforcement a mismatch returns false without running
-	// the cryptographic verify: a non-approved result cannot be
-	// surfaced as "valid" even if the math would have matched.
+	// Same digest-length rule as signing. Under SetEnforceApproved a
+	// mismatch returns false without running the verification, so a result
+	// the caller asked not to accept is never reported as valid.
 	if len(digest) != pub.curve.byteSize && EnforceApproved() {
 		return false
 	}
@@ -449,10 +447,9 @@ func rightShift(b []byte, shift int) []byte {
 // retry if not in [1, N-1]). Acceptance rate per iteration is N/2^bitSize;
 // for Brainpool ≥ 0.663, so 128 attempts miss with probability < 2^-180.
 //
-// The caller's io.Reader is only used to seed an approved SP 800-90A
-// HMAC-DRBG (newRNGDRBG). The bytes consumed by the rejection loop
-// come from that DRBG — so even with a weak user-supplied Reader, the
-// scalar generation still flows through an approved random-bit source.
+// The caller's io.Reader is only used to seed an HMAC-DRBG (newRNGDRBG).
+// The bytes consumed by the rejection loop come from that DRBG, so a
+// user-supplied Reader never feeds the scalar directly.
 func randScalarBytes(rand io.Reader, c *Curve) ([]byte, error) {
 	if rand == nil {
 		rand = crand.Reader
@@ -550,18 +547,16 @@ func curveCanonicalizePoint(c *Curve, data []byte) ([]byte, error) {
 // These operate on the scalar field N via internal/bpec. Secret
 // inputs (priv.d, k) never hit math/big.
 //
-// Invariant: the per-curve sign256/384/512 and verify256/384/512
-// primitives do not themselves check approval. They may only be
-// reached via:
+// Invariant: the per-curve sign256/384/512 and verify256/384/512 primitives
+// do not check the digest length themselves. They may only be reached via:
 //
-//   - signASN1 / VerifyASN1, which perform the approved-parameter
-//     enforcement check (digest length vs curve byte size) before
-//     calling through to the primitive; or
-//   - castECDSA / pairwiseConsistencyCheck, which pass
-//     approved-length digests by construction.
+//   - signASN1 / VerifyASN1, which apply the SetEnforceApproved gate (digest
+//     length against curve byte size) before calling through; or
+//   - castECDSA / pairwiseConsistencyCheck, which pass curve-sized digests by
+//     construction.
 //
-// Adding a new caller that bypasses both gates would silently defeat
-// SetEnforceApproved. The call-site set is enumerated in
+// Adding a caller that bypasses both gates would silently make
+// SetEnforceApproved a lie. The call-site set is enumerated in
 // TestEnforce_PrimitiveCallSitesAreGated (indicator_test.go).
 
 // newSignDRBG picks the nonce generator: nil hedge selects pure RFC

@@ -3,6 +3,34 @@
 Notable user-visible changes are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- The package documentation and README no longer describe the module in the
+  vocabulary of a validated cryptographic implementation. They now state that it
+  is neither audited nor externally reviewed, and spell out the constant-time
+  scope, the low-S malleability, the raw ECDH output and the absence of
+  zeroization.
+- Comments in `indicator.go`, `cast.go`, `hmacdrbg.go` and `rand.go` no longer
+  cite FIPS 140-3 IGs or AIS 20/31 as requirements. Citations that identify an
+  algorithm (RFC 6979, FIPS 186-5 bits2int, SP 800-90A §10.1.2.5) remain.
+- The signing error messages no longer call a rejected call a "non-approved
+  operation". They now name the rule: `digest length must equal curve byte size
+  (SetEnforceApproved is on)`. Code matching the old text needs updating. The
+  `SetEnforceApproved` and `EnforceApproved` identifiers are unchanged.
+
+### Fixed
+
+- `VerifyASN1`, `SignASN1` and `PrivateKey.Sign` returned a nil pointer
+  dereference on a zero-value key instead of `false` or an error.
+- The reseed counter of the internal HMAC-DRBG now starts at 1 and is compared
+  with a strict `>`, as SP 800-90A §10.1.2.3 and §10.1.2.5 specify, and counts
+  one increment per request rather than per internal retry. No change to the
+  emitted bytes.
+- The `[1, N-1]` nonce retry loop is bounded at 128 attempts instead of being
+  unbounded, matching the bound the rest of the package already uses.
+
 ## v1.2.0 - 2026-08-16
 
 ### Removed

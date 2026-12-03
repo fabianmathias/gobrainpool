@@ -43,7 +43,7 @@ func TestEnforce_BlocksNonApprovedSign(t *testing.T) {
 			// SignDeterministicASN1
 			if _, err := SignDeterministicASN1(priv, short); err == nil {
 				t.Error("SignDeterministicASN1 short digest: err = nil, want blocked")
-			} else if !strings.Contains(err.Error(), "approved-parameter enforcement") {
+			} else if !strings.Contains(err.Error(), "SetEnforceApproved") {
 				t.Errorf("SignDeterministicASN1 error does not mention enforcement: %v", err)
 			}
 

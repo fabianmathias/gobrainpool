@@ -54,15 +54,16 @@ func ensureSelfTestsPassed() {
 	}
 }
 
-// RunSelfTests re-runs the full CAST suite on demand and reports the
-// first failure encountered. On success the package's "self-tests
-// passed" flag is set; on failure it is cleared and any subsequent
-// service call panics until a successful re-run flips the flag back.
+// RunSelfTests re-runs the full self-test suite on demand and reports the
+// first failure encountered. On success the package's "self-tests passed"
+// flag is set; on failure it is cleared and any subsequent service call
+// panics until a successful re-run flips the flag back.
 //
-// Required by FIPS 140-3 IG 10.3.A and AIS 20/31, which mandate that
-// self-tests be re-runnable on operator demand. Safe to call
-// concurrently with other crypto operations; on-going operations
-// complete under whatever state was in effect at their entry.
+// Nothing requires this; the suite already runs once on first use. It exists
+// so a caller can re-check a long-lived process, for example after a
+// suspected hardware fault. Safe to call concurrently with other crypto
+// operations; on-going operations complete under whatever state was in
+// effect at their entry.
 func RunSelfTests() error {
 	if err := selfTest(); err != nil {
 		selfTestPassed.Store(false)
@@ -286,11 +287,10 @@ func pairwiseConsistencyCheck(priv *PrivateKey) error {
 	//   - hedge == nil → pure RFC 6979 deterministic path
 	//   - hedge != nil → hedged (draft-irtf-cfrg-det-sigs-with-noise)
 	//
-	// AIS 20/31 expects PCT to cover every service path that may be
-	// reached via the public API; FIPS 140-3 IG D.G permits one path
-	// but exercising both is strictly stronger. The fixed Z block keeps
-	// the test deterministic while still flowing through the hedged
-	// DRBG construction.
+	// One would be enough to catch an inconsistent keypair; covering both
+	// means a fault in either construction is caught here rather than on a
+	// caller's first signature. The fixed Z block keeps the test
+	// deterministic while still flowing through the hedged DRBG.
 	hedgeBlock := bytes.Repeat([]byte{0x5A}, c.byteSize)
 	for _, hedge := range [][]byte{nil, hedgeBlock} {
 		var rBytes, sBytes []byte
