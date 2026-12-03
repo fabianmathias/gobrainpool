@@ -1,80 +1,67 @@
 // Package gobrainpool implements the Brainpool elliptic curves BP256r1,
-// BP384r1 and BP512r1 defined in RFC 5639, with ECDSA signing /
-// verification and ECDH key agreement on top. Go's standard library
-// does not support Brainpool; this package fills that gap.
+// BP384r1 and BP512r1 from RFC 5639, with ECDSA signing, verification and
+// ECDH on top. Go's standard library has no Brainpool support; this fills that
+// gap with the shape of crypto/ecdh: opaque curve handles, byte-only keys, no
+// big.Int on the API surface. Unaudited hobby project.
 //
-// # Design
+// Curve is a handle from [BP256r1], [BP384r1] or [BP512r1]; keys are built only
+// through its GenerateKey, NewPrivateKey or NewPublicKey. Private keys serialize
+// as a fixed-width big-endian scalar, public keys as an uncompressed SEC1 point
+// (NewPublicKey also takes the compressed forms). *PrivateKey satisfies
+// crypto.Signer.
 //
-// Field arithmetic mod P (coordinates) and mod N (scalars) is performed
-// by fiat-crypto generated, fixed-width Montgomery code in the internal
-// bp{256,384,512} / bp{256,384,512}n subpackages. The output is pure Go
-// (no cgo), branch-free and machine-independent. On top of that, point
-// arithmetic uses the Renes-Costello-Batina 2015 complete projective
-// addition formula (Algorithm 1, "general a"), which is safe on every
-// curve point including the identity and self-addition.
+//	curve := gobrainpool.BP256r1()
 //
-// Scalar multiplication uses a fixed 4-bit unsigned window schedule
-// with a constant-time table lookup (table[0..15], no Booth recoding).
-// The iteration count and memory-access pattern depend only on the
-// curve, not on the secret scalar.
+//	priv, err := curve.GenerateKey(rand.Reader)
+//	peer, err := curve.GenerateKey(rand.Reader)
 //
-// ECDSA signatures are produced with RFC 6979 deterministic nonces. If
-// the caller supplies a non-nil rand, fresh CSPRNG bytes are folded into
-// the HMAC-DRBG seed as a hedge against RNG-state compromise (cf. "A
-// Riddle Wrapped in an Enigma", Bernstein et al.). Signature bytes
-// match what stdlib crypto/ecdsa would produce for the same inputs on
-// an equivalent curve — no low-S post-processing, to stay faithful to
-// FIPS 186-5.
+//	digest := sha256.Sum256([]byte("message"))
+//	sig, err := gobrainpool.SignASN1(rand.Reader, priv, digest[:])
+//	ok := gobrainpool.VerifyASN1(priv.PublicKey(), digest[:], sig)
 //
-// ECDSA signatures are structurally malleable: for any valid (r, s) the
-// pair (r, N-s) also verifies. VerifyASN1 accepts both forms, matching
-// crypto/ecdsa.VerifyASN1 and the interop expectations of X.509 / TLS /
-// JWS, which do not mandate low-S. Applications that need a single
-// canonical byte representation per (message, key) — e.g. content-
-// addressed or replay-sensitive protocols — must enforce low-S outside
-// this package.
+//	shared, err := priv.ECDH(peer.PublicKey())
 //
-// ECDH returns the affine x-coordinate of priv·peer as a fixed-width
-// big-endian byte slice. The full arithmetic path, including Z⁻¹ and
-// byte encoding, stays inside the fiat limb representation — the shared
-// secret never transits math/big on its way out.
+// # Signatures
 //
-// # API shape
+// ECDSA needs a fresh random value for every signature. Using one twice with the
+// same key lets anyone recover the key, so neither signing function takes it
+// straight from the random source: both derive it from the private key and the
+// digest. [SignDeterministicASN1] therefore needs no randomness at all and
+// returns the same signature every time. [SignASN1] and [PrivateKey.Sign] mix in
+// bytes from their io.Reader on top, so every signature differs.
 //
-// The public surface is byte-only and mirrors crypto/ecdh: Curve is
-// opaque (obtain the singleton via [BP256r1], [BP384r1] or [BP512r1]);
-// keys are constructed only by the package (via the curve's
-// GenerateKey / NewPrivateKey / NewPublicKey methods). Private keys
-// serialize as fixed-width big-endian scalar bytes; public keys
-// serialize as SEC1-uncompressed (0x04 || X || Y).
+// The caller hashes the message; these functions take the digest. Any digest
+// length is accepted and read the way crypto/ecdsa reads it. Matching the
+// curve's own width is what you normally want, since a shorter digest caps the
+// security level.
 //
-//	priv, err := gobrainpool.BP256r1().GenerateKey(rand.Reader)
-//	sig,  err := gobrainpool.SignASN1(rand.Reader, priv, digest)
-//	ok        := gobrainpool.VerifyASN1(priv.PublicKey(), digest, sig)
-//	ss,   err := priv.ECDH(peer)
+// A signature is the pair (r, s), and for every valid pair the pair (r, N-s)
+// verifies too. The same signature over the same message thus has two valid
+// encodings, as in crypto/ecdsa. Normalize to one form yourself if you use
+// signatures as map keys or cache keys. Verification enforces strict DER and
+// rejects components outside [1, N-1].
 //
-// *PrivateKey satisfies crypto.Signer (its Sign method produces a DER-
-// encoded ASN.1 signature), so Brainpool keys slot into any API that
-// accepts a crypto.Signer.
+// ECDH returns the affine x-coordinate of priv·peer as a fixed-width big-endian
+// slice. Those bytes are structured, not uniformly random, so they are not a key
+// yet: run them through a KDF such as HKDF.
 //
-// # Constant-time scope
+// # Timing behaviour
 //
-// The following operations are constant-time on secret inputs (private
-// scalar d, nonce k, shared ECDH X):
+// An attacker who can measure how long an operation takes, or which memory it
+// touches, may recover the secret it used. For the private scalar, the signing
+// nonce and the shared ECDH x, the implementation does not give that away: field
+// arithmetic is fixed-width Montgomery code, point addition uses the complete
+// formulas of Renes-Costello-Batina (2015), and scalar multiplication runs a
+// fixed 4-bit window with a table lookup that reads every entry. The work done
+// depends on the curve, never on the scalar.
 //
-//   - Point scalar multiplication (base-point and arbitrary-point)
-//   - ECDSA Sign arithmetic: k⁻¹, r·d, +e, ·k⁻¹ mod N
-//   - ECDH shared-secret extraction
+// Nothing else is protected. Invalid inputs and error paths may behave
+// differently, and verification only ever handles public values.
 //
-// ECDSA verification is implemented through the same constant-time
-// scalar-mult and NScalar arithmetic used by signing (Fermat-based
-// modular inverse, ctLookup table reads). Verify operates only on
-// public values, so this is not a hard security requirement, but the
-// implementation does not branch or memory-access on (r, s) or e.
+// Out of scope: private keys are never zeroized, so guard core dumps and swap;
+// there is no defense against fault injection or power analysis; and nothing
+// checks that the caller's io.Reader is a real CSPRNG.
 //
-// # Curve parameters
-//
-// All curve parameters are taken verbatim from RFC 5639, section 3 and
-// are exercised against the RFC 7027 known-answer ECDH vectors on all
-// three curves.
+// Curve parameters are the RFC 5639 section 3 values, tested against the RFC
+// 7027 vectors and an independent math/big scalar multiplication.
 package gobrainpool
