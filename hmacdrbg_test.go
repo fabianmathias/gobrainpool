@@ -181,9 +181,10 @@ func bytesEqual(a, b []byte) bool {
 
 // TestHMACDRBG_NextReseedAccounting pins the SP 800-90A reseed accounting
 // of next(): the counter starts at 1 after instantiation (§10.1.2.3),
-// increments once per successful request (§10.1.2.5 step 7), is unaffected
-// by retries inside a request, and the request is refused once it exceeds
-// reseed_interval (step 1, a strict >).
+// increments once per candidate (§10.1.2.5 step 7; RFC 6979 §3.3 b makes
+// every candidate its own Generate request), a rejected candidate included,
+// and a candidate is refused once the counter exceeds reseed_interval
+// (step 1, a strict >).
 func TestHMACDRBG_NextReseedAccounting(t *testing.T) {
 	entropy := bytes.Repeat([]byte{0x11}, 32)
 
@@ -202,24 +203,40 @@ func TestHMACDRBG_NextReseedAccounting(t *testing.T) {
 		}
 	})
 
-	t.Run("success_counts_once", func(t *testing.T) {
-		g := newPlainHMACDRBG(sha256.New, entropy, nil, nil, 32, bp256r1.nBE)
+	t.Run("candidate_counts_once", func(t *testing.T) {
+		// N = 2^256-1 accepts every candidate except 0 and values >= N,
+		// so the first one is taken. (With the real order and this entropy the
+		// first two candidates are rejected and the counter ends at 4.)
+		g := newPlainHMACDRBG(sha256.New, entropy, nil, nil, 32, bytes.Repeat([]byte{0xff}, 32))
 		if _, err := g.next(); err != nil {
 			t.Fatalf("next(): %v", err)
 		}
 		if g.reseedCounter != 2 {
-			t.Errorf("reseedCounter = %d after one request, want 2", g.reseedCounter)
+			t.Errorf("reseedCounter = %d after one accepted candidate, want 2", g.reseedCounter)
 		}
 	})
 
-	t.Run("retries_do_not_count", func(t *testing.T) {
+	t.Run("rejected_candidates_count", func(t *testing.T) {
 		g := alwaysRejected()
 		if _, err := g.next(); err != errNonceExhausted {
 			t.Fatalf("next() error = %v, want errNonceExhausted", err)
 		}
-		if g.reseedCounter != 1 {
-			t.Errorf("reseedCounter = %d after %d rejected emissions, want 1 (retries are not requests)",
-				g.reseedCounter, maxNonceAttempts)
+		if g.reseedCounter != 1+maxNonceAttempts {
+			t.Errorf("reseedCounter = %d after %d rejected candidates, want %d (each candidate is a Generate request)",
+				g.reseedCounter, maxNonceAttempts, 1+maxNonceAttempts)
+		}
+	})
+
+	t.Run("interval_stops_rejection_loop", func(t *testing.T) {
+		// Rejected candidates use up the interval too: with two requests
+		// left, the third candidate is refused before the attempt bound.
+		g := alwaysRejected()
+		g.reseedCounter = g.reseedInterval - 1
+		if _, err := g.next(); err != errReseedRequired {
+			t.Fatalf("next() error = %v, want errReseedRequired", err)
+		}
+		if g.reseedCounter != g.reseedInterval+1 {
+			t.Errorf("reseedCounter = %d, want %d", g.reseedCounter, g.reseedInterval+1)
 		}
 	})
 
@@ -235,13 +252,16 @@ func TestHMACDRBG_NextReseedAccounting(t *testing.T) {
 	})
 
 	t.Run("boundary_is_strict", func(t *testing.T) {
-		// reseed_counter == reseed_interval is still allowed; the refusal
-		// only kicks in above it. The single request below succeeds with
-		// probability 1-2^-190, since the real order is used here.
+		// reseed_counter == reseed_interval still allows one candidate; the
+		// refusal only kicks in above it. Whether that one candidate is in
+		// range or not, exactly one is drawn at the boundary.
 		g := newPlainHMACDRBG(sha256.New, entropy, nil, nil, 32, bp256r1.nBE)
 		g.reseedCounter = g.reseedInterval
-		if _, err := g.next(); err != nil {
+		if _, err := g.next(); err != nil && err != errReseedRequired {
 			t.Fatalf("next() at the boundary: %v", err)
+		}
+		if g.reseedCounter != g.reseedInterval+1 {
+			t.Errorf("reseedCounter = %d, want %d (one candidate at the boundary)", g.reseedCounter, g.reseedInterval+1)
 		}
 		if _, err := g.next(); err != errReseedRequired {
 			t.Fatalf("next() past the boundary error = %v, want errReseedRequired", err)

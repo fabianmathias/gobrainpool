@@ -237,12 +237,15 @@ var errNonceExhausted = errors.New("gobrainpool: HMAC-DRBG produced no in-range 
 // update rule (K = HMAC_K(V || 0x00); V = HMAC_K(V)) before regenerating
 // T, which is also exactly the RFC 6979 §3.2 step-h continuation.
 //
-// Reseed accounting is per request, not per attempt: the counter starts at
-// 1 after instantiation (§10.1.2.3), the request is refused once it
-// exceeds reseed_interval (§10.1.2.5 step 1, a strict >), and a successful
-// request increments it once (step 7). Retries inside one request do not
-// increment, because the Generate process in §10.1.2.5 has no rejection
-// loop of its own.
+// Reseed accounting is per candidate: the counter starts at 1 after
+// instantiation (§10.1.2.3), a candidate is refused once the counter
+// exceeds reseed_interval (§10.1.2.5 step 1, a strict >), and every
+// candidate increments it (step 7), a rejected one included. The
+// rejection loop is not part of the Generate process, which has none; it
+// belongs to the consumer. RFC 6979 §3.3 b states it in DRBG terms:
+// "Generate a candidate value for k by requesting qlen bits from
+// HMAC_DRBG [...]. Repeat this step until a value is obtained [...]", so
+// each candidate is one Generate request.
 //
 // The retry loop is bounded like every other rejection loop in this
 // package (sign256/384/512, randScalarBytes): 128 consecutive rejections
@@ -256,12 +259,11 @@ func (g *hmacDRBG) next() ([]byte, error) {
 	if !g.allowNext {
 		panic("gobrainpool: hmacDRBG.next called on RNG-wrapper instance")
 	}
-	if g.reseedCounter > g.reseedInterval {
-		return nil, errReseedRequired
-	}
-
 	T := make([]byte, 0, g.qbytes+len(g.V))
 	for attempt := 0; attempt < maxNonceAttempts; attempt++ {
+		if g.reseedCounter > g.reseedInterval {
+			return nil, errReseedRequired
+		}
 		if g.primed {
 			g.K = g.hmac(g.V, []byte{0x00})
 			g.V = g.hmac(g.V)
@@ -274,13 +276,13 @@ func (g *hmacDRBG) next() ([]byte, error) {
 			T = append(T, g.V...)
 		}
 		T = T[:g.qbytes]
+		g.reseedCounter++
 		// Brainpool N has its top bit set and bit length == curve bit
 		// length, so no right-shift after emission; only the range
 		// check 1 <= k <= N-1 remains.
 		if nonceInRange(T, g.nBE) {
 			out := make([]byte, g.qbytes)
 			copy(out, T)
-			g.reseedCounter++
 			return out, nil
 		}
 	}

@@ -25,9 +25,9 @@ Notable user-visible changes are documented here. This project follows
 - `VerifyASN1`, `SignASN1` and `PrivateKey.Sign` returned a nil pointer
   dereference on a zero-value key instead of `false` or an error.
 - The reseed counter of the internal HMAC-DRBG now starts at 1 and is compared
-  with a strict `>`, as SP 800-90A §10.1.2.3 and §10.1.2.5 specify, and counts
-  one increment per request rather than per internal retry. No change to the
-  emitted bytes.
+  with a strict `>`, as SP 800-90A §10.1.2.3 and §10.1.2.5 specify. It counts
+  every nonce candidate, a rejected one included, because RFC 6979 §3.3 b makes
+  each candidate its own Generate request. No change to the emitted bytes.
 - The `[1, N-1]` nonce retry loop is bounded at 128 attempts instead of being
   unbounded, matching the bound the rest of the package already uses.
 
